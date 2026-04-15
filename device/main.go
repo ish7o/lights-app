@@ -33,6 +33,10 @@ func main() {
 		panic(token.Error())
 	}
 
+	if token := client.Subscribe("switch/+/set", 0, handleSet); token.Wait() && token.Error() != nil {
+		panic(token.Error())
+	}
+
 	select {}
 }
 
@@ -53,4 +57,22 @@ func handleRegister(client mqtt.Client, msg mqtt.Message) {
 	client.Publish("switch/ack", 0, false, data.ID)
 
 	log.Printf("ACK sent for %s", data.ID)
+}
+
+func handleSet(client mqtt.Client, msg mqtt.Message) {
+	log.Printf("SET received: %s -> %s", msg.Topic(), string(msg.Payload()))
+
+	var id string
+	fmt.Sscanf(msg.Topic(), "switch/%s/set", &id)
+
+	state := string(msg.Payload())
+
+	log.Printf("Device %s changing state to %s", id, state)
+
+	response := fmt.Sprintf(`{"id":"%s","state":"%s"}`, id, state)
+	topic := fmt.Sprintf("switch/%s/state", id)
+
+	client.Publish(topic, 0, false, response)
+
+	log.Printf("STATE sent: %s", response)
 }

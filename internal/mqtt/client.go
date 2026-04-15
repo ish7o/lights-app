@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"time"
@@ -8,9 +9,15 @@ import (
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 )
 
+type StateMessage struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
 type Client struct {
-	client mqtt.Client
-	ackCh  chan string
+	client  mqtt.Client
+	ackCh   chan string
+	stateCh chan StateMessage
 }
 
 func NewClient(broker string) *Client {
@@ -20,12 +27,22 @@ func NewClient(broker string) *Client {
 
 	c := &Client{
 		ackCh: make(chan string),
+		stateCh: make(chan StateMessage),
 	}
 
 	opts.SetDefaultPublishHandler(func(client mqtt.Client, msg mqtt.Message) {
 		log.Printf("Received: %s -> %s", msg.Topic(), string(msg.Payload()))
 
-		c.ackCh <- string(msg.Payload())
+		if msg.Topic() == "switch/ack" {
+			c.ackCh <- string(msg.Payload())
+			return
+		}
+
+		var state StateMessage
+		err := json.Unmarshal(msg.Payload(), &state)
+		if err == nil {
+			c.stateCh <- state
+		}
 	})
 
 	c.client = mqtt.NewClient(opts)
@@ -39,6 +56,11 @@ func NewClient(broker string) *Client {
 	}
 
 	return c
+}
+
+func (c *Client) PublishSet(id string, state string) {
+	topic := fmt.Sprintf("switch/%s/set", id)
+	c.client.Publish(topic, 0, false, state)
 }
 
 func (c *Client) PublishRegister(id string, name string) {

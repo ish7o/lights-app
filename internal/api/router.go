@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"lights-app/internal/mqtt"
@@ -26,6 +27,7 @@ func NewRouter() http.Handler {
 
 	mux.HandleFunc("/health", r.healthHandler)
 	mux.HandleFunc("/switches", r.switchesHandler)
+	mux.HandleFunc("/switches/", r.switchActionHandler)
 
 	return mux
 }
@@ -44,6 +46,42 @@ func (r *Router) switchesHandler(w http.ResponseWriter, req *http.Request) {
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+func (r *Router) switchActionHandler(w http.ResponseWriter, req *http.Request) {
+	parts := strings.Split(req.URL.Path, "/")
+	if len(parts) < 4 {
+		http.NotFound(w, req)
+		return
+	}
+
+	id := parts[2]
+	action := parts[3]
+
+	var state string
+	var isOn bool
+
+	switch action {
+	case "on":
+		state = "ON"
+		isOn = true
+	case "off":
+		state = "OFF"
+		isOn = false
+	default:
+		http.Error(w, "invalid action", http.StatusBadRequest)
+		return
+	}
+
+	r.mqtt.PublishSet(id, state)
+
+	sw, err := r.service.SetState(id, isOn)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	json.NewEncoder(w).Encode(sw)
 }
 
 type createSwitchRequest struct {

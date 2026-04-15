@@ -1,6 +1,7 @@
 package switches
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -32,7 +33,6 @@ func (s *Service) Create(name string) *Switch {
 	}
 
 	s.switches[id] = sw
-
 	return sw
 }
 
@@ -61,4 +61,31 @@ func (s *Service) GetAll() []*Switch {
 	}
 
 	return result
+}
+
+func (s *Service) SetState(id string, isOn bool) (*Switch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sw, ok := s.switches[id]
+	if !ok {
+		return nil, fmt.Errorf("switch not found")
+	}
+
+	now := time.Now()
+
+	if isOn && !sw.IsOn {
+		sw.IsOn = true
+		sw.LastOnAt = &now
+	}
+
+	if !isOn && sw.IsOn {
+		if sw.LastOnAt != nil {
+			sw.TotalOnTime += now.Sub(*sw.LastOnAt)
+		}
+		sw.IsOn = false
+		sw.LastOnAt = nil
+	}
+
+	return sw, nil
 }
