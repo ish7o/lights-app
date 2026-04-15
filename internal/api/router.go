@@ -3,17 +3,23 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
+	"lights-app/internal/mqtt"
 	"lights-app/internal/switches"
+
+	"github.com/google/uuid"
 )
 
 type Router struct {
 	service *switches.Service
+	mqtt    *mqtt.Client
 }
 
 func NewRouter() http.Handler {
 	r := &Router{
 		service: switches.NewService(),
+		mqtt:    mqtt.NewClient("tcp://localhost:1883"),
 	}
 
 	mux := http.NewServeMux()
@@ -52,7 +58,17 @@ func (r *Router) createSwitch(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	sw := r.service.Create(body.Name)
+	id := uuid.New().String()
+
+	r.mqtt.PublishRegister(id, body.Name)
+
+	ackID, ok := r.mqtt.WaitForAck(3 * time.Second)
+	if !ok || ackID != id {
+		http.Error(w, "device did not confirm registration", http.StatusGatewayTimeout)
+		return
+	}
+
+	sw := r.service.CreateWithID(id, body.Name)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(sw)

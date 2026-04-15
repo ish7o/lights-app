@@ -36,6 +36,21 @@ func (s *Service) Create(name string) *Switch {
 	return sw
 }
 
+func (s *Service) CreateWithID(id string, name string) *Switch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sw := &Switch{
+		ID:        id,
+		Name:      name,
+		IsOn:      false,
+		CreatedAt: time.Now(),
+	}
+
+	s.switches[id] = sw
+	return sw
+}
+
 func (s *Service) GetAll() []*Switch {
 	s.mu.Lock()
 	defer s.mu.Unlock()
