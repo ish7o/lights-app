@@ -51,6 +51,33 @@ func (s *Service) CreateWithID(id string, name string) *Switch {
 	return sw
 }
 
+func (s *Service) GetStats(id string) (map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sw, ok := s.switches[id]
+	if !ok {
+		return nil, fmt.Errorf("not found")
+	}
+
+	total := sw.TotalOnTime
+
+	if sw.IsOn && sw.LastOnAt != nil {
+		total += time.Since(*sw.LastOnAt)
+	}
+
+	stats := map[string]any{
+		"id":                      sw.ID,
+		"name":                    sw.Name,
+		"is_on":                   sw.IsOn,
+		"total_on_time_seconds":   total.Seconds(),
+		"total_on_time_human":     total.String(),
+		"created_at":              sw.CreatedAt,
+	}
+
+	return stats, nil
+}
+
 func (s *Service) GetAll() []*Switch {
 	s.mu.Lock()
 	defer s.mu.Unlock()

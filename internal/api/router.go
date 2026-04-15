@@ -27,7 +27,7 @@ func NewRouter() http.Handler {
 
 	mux.HandleFunc("/health", r.healthHandler)
 	mux.HandleFunc("/switches", r.switchesHandler)
-	mux.HandleFunc("/switches/", r.switchActionHandler)
+	mux.HandleFunc("/switches/", r.switchHandler)
 
 	return mux
 }
@@ -35,6 +35,69 @@ func NewRouter() http.Handler {
 func (r *Router) healthHandler(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("OK"))
+}
+
+func (r *Router) switchHandler(w http.ResponseWriter, req *http.Request) {
+	parts := strings.Split(req.URL.Path, "/")
+
+	// /switches/{id}/{action}
+	if len(parts) < 4 {
+		http.NotFound(w, req)
+		return
+	}
+
+	id := parts[2]
+	action := parts[3]
+
+	switch action {
+
+	case "on":
+		r.handleOn(w, id)
+
+	case "off":
+		r.handleOff(w, id)
+
+	case "stats":
+		r.handleStats(w, id)
+
+	default:
+		http.NotFound(w, req)
+	}
+}
+
+func (r *Router) handleOn(w http.ResponseWriter, id string) {
+	r.mqtt.PublishSet(id, "ON")
+
+	sw, err := r.service.SetState(id, true)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	json.NewEncoder(w).Encode(sw)
+}
+
+func (r *Router) handleOff(w http.ResponseWriter, id string) {
+	r.mqtt.PublishSet(id, "OFF")
+
+	sw, err := r.service.SetState(id, false)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	json.NewEncoder(w).Encode(sw)
+}
+
+func (r *Router) handleStats(w http.ResponseWriter, id string) {
+	stats, err := r.service.GetStats(id)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stats)
 }
 
 func (r *Router) switchesHandler(w http.ResponseWriter, req *http.Request) {
@@ -46,42 +109,6 @@ func (r *Router) switchesHandler(w http.ResponseWriter, req *http.Request) {
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
-}
-
-func (r *Router) switchActionHandler(w http.ResponseWriter, req *http.Request) {
-	parts := strings.Split(req.URL.Path, "/")
-	if len(parts) < 4 {
-		http.NotFound(w, req)
-		return
-	}
-
-	id := parts[2]
-	action := parts[3]
-
-	var state string
-	var isOn bool
-
-	switch action {
-	case "on":
-		state = "ON"
-		isOn = true
-	case "off":
-		state = "OFF"
-		isOn = false
-	default:
-		http.Error(w, "invalid action", http.StatusBadRequest)
-		return
-	}
-
-	r.mqtt.PublishSet(id, state)
-
-	sw, err := r.service.SetState(id, isOn)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-
-	json.NewEncoder(w).Encode(sw)
 }
 
 type createSwitchRequest struct {
